@@ -19,4 +19,6 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 7
 
+    abusech_auth_key: str | None = None
+
     model_config = SettingsConfigDict(env_file=str(ENV_FILE), extra="ignore")
