@@ -1,23 +1,17 @@
 import redis
 from elasticsearch import Elasticsearch
 from fastapi import FastAPI
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy import text
 
 from app.config import Settings
+from app.db import engine
+from app.routers import admin, auth
 
 settings = Settings()
-app = FastAPI(title="ThreatLens API", version="0.1.0")
+app = FastAPI(title="ThreatLens API", version="0.2.0")
+app.include_router(auth.router)
+app.include_router(admin.router)
 
-db_url = URL.create(
-    "postgresql+psycopg",
-    username=settings.postgres_user,
-    password=settings.postgres_password,
-    host=settings.postgres_host,
-    port=settings.postgres_port,
-    database=settings.postgres_db,
-)
-engine = create_engine(db_url)
 redis_client = redis.Redis.from_url(settings.redis_url)
 es_client = Elasticsearch(settings.es_url)
 

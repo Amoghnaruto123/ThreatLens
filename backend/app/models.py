@@ -1,0 +1,149 @@
+import enum
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db import Base
+
+
+class IndicatorType(str, enum.Enum):
+    ip = "ip"
+    domain = "domain"
+    url = "url"
+    hash_md5 = "hash_md5"
+    hash_sha1 = "hash_sha1"
+    hash_sha256 = "hash_sha256"
+    email = "email"
+    cve = "cve"
+
+
+class TLP(str, enum.Enum):
+    clear = "clear"
+    green = "green"
+    amber = "amber"
+    red = "red"
+
+
+class IndicatorStatus(str, enum.Enum):
+    active = "active"
+    expired = "expired"
+    whitelisted = "whitelisted"
+    under_review = "under_review"
+
+
+class Role(Base):
+    __tablename__ = "roles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
+    description: Mapped[str | None] = mapped_column(Text)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    role: Mapped[Role] = relationship()
+
+
+class Feed(Base):
+    __tablename__ = "feeds"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    url: Mapped[str] = mapped_column(Text)
+    transport: Mapped[str] = mapped_column(String(20), default="http")
+    schedule_minutes: Mapped[int] = mapped_column(default=60)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    credentials_ref: Mapped[str | None] = mapped_column(String(100))
+    last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Indicator(Base):
+    __tablename__ = "indicators"
+    __table_args__ = (
+        UniqueConstraint("value", "type", name="uq_indicator_value_type"),
+        Index("ix_indicators_status_severity", "status", "severity_score"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    value: Mapped[str] = mapped_column(Text)
+    type: Mapped[IndicatorType] = mapped_column(Enum(IndicatorType, name="indicator_type"))
+    severity_score: Mapped[int] = mapped_column(SmallInteger, default=0, index=True)
+    confidence: Mapped[int] = mapped_column(SmallInteger, default=0)
+    tlp: Mapped[TLP] = mapped_column(Enum(TLP, name="tlp_level"), default=TLP.clear)
+    status: Mapped[IndicatorStatus] = mapped_column(
+        Enum(IndicatorStatus, name="indicator_status"), default=IndicatorStatus.active
+    )
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    sources: Mapped[list["IndicatorSource"]] = relationship(
+        back_populates="indicator", cascade="all, delete-orphan"
+    )
+
+
+class IndicatorSource(Base):
+    __tablename__ = "indicator_sources"
+    __table_args__ = (
+        UniqueConstraint("indicator_id", "feed_id", name="uq_source_indicator_feed"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    indicator_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("indicators.id", ondelete="CASCADE"), index=True
+    )
+    feed_id: Mapped[int] = mapped_column(ForeignKey("feeds.id"))
+    source_confidence: Mapped[int] = mapped_column(SmallInteger, default=50)
+    reported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+
+    indicator: Mapped[Indicator] = relationship(back_populates="sources")
+    feed: Mapped[Feed] = relationship()
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    username: Mapped[str | None] = mapped_column(String(64))
+    action: Mapped[str] = mapped_column(String(100), index=True)
+    resource_type: Mapped[str | None] = mapped_column(String(50))
+    resource_id: Mapped[str | None] = mapped_column(String(100))
+    outcome: Mapped[str] = mapped_column(String(20), default="success")
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    details: Mapped[dict | None] = mapped_column(JSONB)
