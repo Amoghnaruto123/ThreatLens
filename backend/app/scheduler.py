@@ -9,6 +9,7 @@ from app.db import SessionLocal
 from app.feeds.ingest import ingest_feed
 from app.feeds.registry import ensure_default_feeds
 from app.models import Feed
+from app.scoring import rescore_all
 
 log = logging.getLogger("threatlens.scheduler")
 _scheduler: BackgroundScheduler | None = None
@@ -16,6 +17,7 @@ _scheduler: BackgroundScheduler | None = None
 
 def poll_due_feeds() -> None:
     now = datetime.now(timezone.utc)
+    polled = False
     with SessionLocal() as db:
         ensure_default_feeds(db)
         feeds = db.scalars(
@@ -28,7 +30,15 @@ def poll_due_feeds() -> None:
             if not due:
                 continue
             result = ingest_feed(db, feed)
+            polled = True
             log.warning("scheduled feed poll: %s", result)
+        if polled:
+            log.warning("rescore after poll: %s", rescore_all(db))
+
+
+def rescore_job() -> None:
+    with SessionLocal() as db:
+        log.warning("periodic rescore: %s", rescore_all(db))
 
 
 def start_scheduler() -> None:
@@ -44,6 +54,15 @@ def start_scheduler() -> None:
         max_instances=1,
         coalesce=True,
         next_run_time=datetime.now(timezone.utc) + timedelta(seconds=15),
+    )
+    _scheduler.add_job(
+        rescore_job,
+        "interval",
+        minutes=30,
+        id="rescore",
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now(timezone.utc) + timedelta(seconds=45),
     )
     _scheduler.start()
 

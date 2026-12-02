@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.config import Settings
 from app.db import engine
-from app.routers import admin, auth, feeds_api, indicators
+from app.routers import admin, auth, feeds_api, indicators, scoring_api
 from app.scheduler import start_scheduler, stop_scheduler
 
 settings = Settings()
@@ -25,6 +25,7 @@ app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(indicators.router)
 app.include_router(feeds_api.router)
+app.include_router(scoring_api.router)
 
 redis_client = redis.Redis.from_url(settings.redis_url)
 es_client = Elasticsearch(settings.es_url)
