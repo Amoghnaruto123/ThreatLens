@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 import redis
 from elasticsearch import Elasticsearch
 from fastapi import FastAPI
@@ -5,12 +7,24 @@ from sqlalchemy import text
 
 from app.config import Settings
 from app.db import engine
-from app.routers import admin, auth
+from app.routers import admin, auth, feeds_api, indicators
+from app.scheduler import start_scheduler, stop_scheduler
 
 settings = Settings()
-app = FastAPI(title="ThreatLens API", version="0.2.0")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    start_scheduler()
+    yield
+    stop_scheduler()
+
+
+app = FastAPI(title="ThreatLens API", version="0.4.0", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(indicators.router)
+app.include_router(feeds_api.router)
 
 redis_client = redis.Redis.from_url(settings.redis_url)
 es_client = Elasticsearch(settings.es_url)

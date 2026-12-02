@@ -20,5 +20,6 @@ class Settings(BaseSettings):
     refresh_token_days: int = 7
 
     abusech_auth_key: str | None = None
+    scheduler_enabled: bool = True
 
     model_config = SettingsConfigDict(env_file=str(ENV_FILE), extra="ignore")
