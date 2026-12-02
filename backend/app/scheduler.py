@@ -9,6 +9,8 @@ from app.db import SessionLocal
 from app.feeds.ingest import ingest_feed
 from app.feeds.registry import ensure_default_feeds
 from app.models import Feed
+from app.enrichment.abuse_service import enrich_abuse
+from app.enrichment.service import enrich_ips
 from app.scoring import rescore_all
 
 log = logging.getLogger("threatlens.scheduler")
@@ -41,6 +43,15 @@ def rescore_job() -> None:
         log.warning("periodic rescore: %s", rescore_all(db))
 
 
+def enrich_job() -> None:
+    with SessionLocal() as db:
+        log.warning("enrichment run: %s", enrich_ips(db, limit=300))
+        abuse = enrich_abuse(db)
+        log.warning("abuseipdb run: %s", abuse)
+        if abuse.get("enriched"):
+            log.warning("rescore after enrichment: %s", rescore_all(db))
+
+
 def start_scheduler() -> None:
     global _scheduler
     if _scheduler is not None or not Settings().scheduler_enabled:
@@ -63,6 +74,15 @@ def start_scheduler() -> None:
         max_instances=1,
         coalesce=True,
         next_run_time=datetime.now(timezone.utc) + timedelta(seconds=45),
+    )
+    _scheduler.add_job(
+        enrich_job,
+        "interval",
+        minutes=10,
+        id="enrich",
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now(timezone.utc) + timedelta(seconds=90),
     )
     _scheduler.start()
 

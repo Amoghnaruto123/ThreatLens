@@ -6,23 +6,31 @@ from sqlalchemy.orm import Session
 
 from app.audit import log_event
 from app.db import SessionLocal
-from app.models import Feed, Indicator, IndicatorSource, IndicatorStatus, IndicatorType
+from app.models import Enrichment, Feed, Indicator, IndicatorSource, IndicatorStatus, IndicatorType
 
-WEIGHTS = {"confidence": 40, "recency": 25, "corroboration": 15, "reputation": 10, "type": 10}
+WEIGHTS = {
+    "confidence": 30,
+    "recency": 20,
+    "corroboration": 15,
+    "reputation": 10,
+    "type": 5,
+    "enrichment": 20,
+}
+BASE_MAX = 80  # points available when no enrichment exists (everything except enrichment)
 
-RECENCY_TIERS = [(1, 25), (7, 20), (30, 12), (90, 5)]  # (max age in days, points)
+RECENCY_TIERS = [(1, 20), (7, 16), (30, 10), (90, 4)]  # (max age in days, points)
 CORROBORATION_POINTS = {1: 0, 2: 10}  # 3 or more distinct feeds = 15
 CORROBORATION_MAX = 15
 
 TYPE_POINTS = {
-    IndicatorType.hash_sha256: 10,
-    IndicatorType.hash_sha1: 9,
-    IndicatorType.hash_md5: 9,
-    IndicatorType.url: 8,
-    IndicatorType.ip: 7,
-    IndicatorType.domain: 7,
-    IndicatorType.cve: 6,
-    IndicatorType.email: 5,
+    IndicatorType.hash_sha256: 5,
+    IndicatorType.hash_sha1: 5,
+    IndicatorType.hash_md5: 5,
+    IndicatorType.url: 4,
+    IndicatorType.ip: 3,
+    IndicatorType.domain: 3,
+    IndicatorType.cve: 3,
+    IndicatorType.email: 2,
 }
 
 FEED_REPUTATION = {"Feodo Tracker": 10, "URLhaus": 8, "ThreatFox": 7}
@@ -37,6 +45,7 @@ class ScoreBreakdown:
     corroboration: int
     reputation: int
     type: int
+    enrichment: int | None
     total: int
     label: str
     adjustment: str | None = None
@@ -77,7 +86,21 @@ def reputation_points(feed_names) -> int:
     return max(FEED_REPUTATION.get(n, DEFAULT_FEED_REPUTATION) for n in names)
 
 
-def compute_score(*, confidence, last_seen, now, feed_names, kind, status) -> ScoreBreakdown:
+def enrichment_points(abuse_score: int) -> int:
+    abuse_score = max(0, min(100, int(abuse_score)))
+    return (abuse_score * WEIGHTS["enrichment"] + 50) // 100
+
+
+def latest_activity(last_seen: datetime, reported_at: datetime | None) -> datetime:
+    """Most recent sign of life: the feed's own date or the last time any feed re-reported it."""
+    if reported_at is None:
+        return last_seen
+    return max(last_seen, reported_at)
+
+
+def compute_score(
+    *, confidence, last_seen, now, feed_names, kind, status, abuse_score=None
+) -> ScoreBreakdown:
     names = set(feed_names)
     age = max(timedelta(0), now - last_seen)
     parts = {
@@ -85,26 +108,48 @@ def compute_score(*, confidence, last_seen, now, feed_names, kind, status) -> Sc
         "recency": recency_points(age),
         "corroboration": corroboration_points(len(names)),
         "reputation": reputation_points(names),
-        "type": TYPE_POINTS.get(kind, 5),
+        "type": TYPE_POINTS.get(kind, 2),
     }
-    total = sum(parts.values())
+    enrichment = None if abuse_score is None else enrichment_points(abuse_score)
+    raw = sum(parts.values()) + (enrichment or 0)
+    if enrichment is None:
+        total = (raw * 100 + BASE_MAX // 2) // BASE_MAX
+    else:
+        total = raw
+    total = min(100, total)
+
     adjustment = None
     if status == IndicatorStatus.whitelisted:
         total, adjustment = 0, "whitelisted: score forced to 0"
     elif status == IndicatorStatus.expired and total > EXPIRED_CAP:
         total, adjustment = EXPIRED_CAP, f"expired: score capped at {EXPIRED_CAP}"
-    return ScoreBreakdown(**parts, total=total, label=severity_label(total), adjustment=adjustment)
+    return ScoreBreakdown(
+        **parts,
+        enrichment=enrichment,
+        total=total,
+        label=severity_label(total),
+        adjustment=adjustment,
+    )
 
 
 def rescore_all(db: Session) -> dict:
     now = datetime.now(timezone.utc)
-    names_sq = (
+    activity_sq = (
         select(
             IndicatorSource.indicator_id.label("iid"),
             func.array_agg(Feed.name).label("names"),
+            func.max(IndicatorSource.reported_at).label("reported"),
         )
         .join(Feed, Feed.id == IndicatorSource.feed_id)
         .group_by(IndicatorSource.indicator_id)
+        .subquery()
+    )
+    abuse_sq = (
+        select(
+            Enrichment.indicator_id.label("eid"),
+            Enrichment.data["abuse_confidence"].as_integer().label("abuse"),
+        )
+        .where(Enrichment.provider == "abuseipdb")
         .subquery()
     )
     rows = db.execute(
@@ -115,19 +160,24 @@ def rescore_all(db: Session) -> dict:
             Indicator.type,
             Indicator.status,
             Indicator.severity_score,
-            names_sq.c.names,
-        ).outerjoin(names_sq, names_sq.c.iid == Indicator.id)
+            activity_sq.c.names,
+            activity_sq.c.reported,
+            abuse_sq.c.abuse,
+        )
+        .outerjoin(activity_sq, activity_sq.c.iid == Indicator.id)
+        .outerjoin(abuse_sq, abuse_sq.c.eid == Indicator.id)
     ).all()
 
     changes = []
     for r in rows:
         score = compute_score(
             confidence=r.confidence,
-            last_seen=r.last_seen,
+            last_seen=latest_activity(r.last_seen, r.reported),
             now=now,
             feed_names=r.names or [],
             kind=r.type,
             status=r.status,
+            abuse_score=r.abuse,
         ).total
         if score != r.severity_score:
             changes.append({"id": r.id, "severity_score": score})

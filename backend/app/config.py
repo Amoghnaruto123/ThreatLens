@@ -21,5 +21,6 @@ class Settings(BaseSettings):
 
     abusech_auth_key: str | None = None
     scheduler_enabled: bool = True
+    abuseipdb_key: str | None = None
 
     model_config = SettingsConfigDict(env_file=str(ENV_FILE), extra="ignore")
