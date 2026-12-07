@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import SessionLocal
-from app.models import Enrichment, Feed, Indicator, IndicatorSource
+from app.models import (
+    Enrichment, Feed, Indicator, IndicatorSource, IndicatorTag, IndicatorTechnique, Tag,
+)
 from app.scoring import severity_label
 
 INDEX = "threatlens-indicators"
@@ -29,6 +31,8 @@ MAPPINGS = {
         "asn": {"type": "keyword"},
         "hosting": {"type": "boolean"},
         "abuse_confidence": {"type": "integer"},
+        "tags": {"type": "keyword"},
+        "techniques": {"type": "keyword"},
     }
 }
 
@@ -39,6 +43,8 @@ FACETS = {
     "country": {"terms": {"field": "country", "size": 10}},
     "malware": {"terms": {"field": "malware", "size": 10}},
     "status": {"terms": {"field": "status", "size": 4}},
+    "tag": {"terms": {"field": "tags", "size": 10}},
+    "technique": {"terms": {"field": "techniques", "size": 10}},
 }
 
 SORT_FIELDS = {"severity_score", "confidence", "last_seen", "first_seen"}
@@ -54,7 +60,7 @@ def escape_wildcard(text: str) -> str:
 
 def build_query(
     *, q=None, type=None, source=None, band=None, country=None, status=None,
-    malware=None, min_severity=0,
+    malware=None, min_severity=0, tag=None, technique=None,
 ) -> dict:
     filters = []
     if type:
@@ -69,6 +75,10 @@ def build_query(
         filters.append({"term": {"status": status}})
     if malware:
         filters.append({"term": {"malware": malware}})
+    if tag:
+        filters.append({"term": {"tags": tag}})
+    if technique:
+        filters.append({"term": {"techniques": technique}})
     if min_severity:
         filters.append({"range": {"severity_score": {"gte": min_severity}}})
     must = [{"match_all": {}}]
@@ -108,8 +118,38 @@ def make_document(r) -> dict:
     }
 
 
+def load_labels(db: Session):
+    tags: dict = {}
+    techniques: dict = {}
+    for iid, name in db.execute(
+        select(IndicatorTag.indicator_id, Tag.name).join(Tag, Tag.id == IndicatorTag.tag_id)
+    ):
+        tags.setdefault(iid, []).append(name)
+    for iid, tid in db.execute(
+        select(IndicatorTechnique.indicator_id, IndicatorTechnique.technique_id)
+    ):
+        techniques.setdefault(iid, []).append(tid)
+    return tags, techniques
+
+
+def with_labels(doc: dict, iid, tags: dict, techniques: dict) -> dict:
+    doc["tags"] = sorted(tags.get(iid, []))
+    doc["techniques"] = sorted(techniques.get(iid, []))
+    return doc
+
+
+def patch_document(indicator_id, fields: dict) -> None:
+    """Best-effort immediate update of one indexed document; the periodic reindex is the safety net."""
+    try:
+        get_client().update(index=INDEX, id=str(indicator_id), doc=fields)
+    except (ApiError, TransportError):
+        pass
+
+
 def ensure_index(es: Elasticsearch) -> None:
-    if not es.indices.exists(index=INDEX):
+    if es.indices.exists(index=INDEX):
+        es.indices.put_mapping(index=INDEX, properties=MAPPINGS["properties"])
+    else:
         es.indices.create(
             index=INDEX,
             mappings=MAPPINGS,
@@ -166,8 +206,9 @@ def reindex_all(db: Session) -> dict:
         es = get_client()
         ensure_index(es)
         rows = _rows(db)
+        tags, techniques = load_labels(db)
         actions = (
-            {"_op_type": "index", "_index": INDEX, "_id": str(r.id), "_source": make_document(r)}
+            {"_op_type": "index", "_index": INDEX, "_id": str(r.id), "_source": with_labels(make_document(r), r.id, tags, techniques)}
             for r in rows
         )
         ok, failed = helpers.bulk(es, actions, chunk_size=1000, stats_only=True, raise_on_error=False)

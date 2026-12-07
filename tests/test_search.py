@@ -71,3 +71,9 @@ def test_make_document_handles_missing_enrichment():
     doc = make_document(r)
     assert doc["sources"] == [] and doc["malware"] == []
     assert doc["severity_label"] == "low"
+
+
+def test_tag_and_technique_filters_are_built():
+    filters = build_query(tag="c2", technique="T1071")["bool"]["filter"]
+    assert {"term": {"tags": "c2"}} in filters
+    assert {"term": {"techniques": "T1071"}} in filters

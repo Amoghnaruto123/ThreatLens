@@ -19,6 +19,8 @@ def search(
     country: str | None = Query(None, min_length=2, max_length=2),
     status: IndicatorStatus | None = None,
     malware: str | None = Query(None, max_length=100),
+    tag: str | None = Query(None, max_length=30),
+    technique: str | None = Query(None, max_length=12),
     min_severity: int = Query(0, ge=0, le=100),
     sort: Literal["severity_score", "confidence", "last_seen", "first_seen"] = "severity_score",
     order: Literal["asc", "desc"] = "desc",
@@ -34,6 +36,8 @@ def search(
         country=country.upper() if country else None,
         status=status.value if status else None,
         malware=malware,
+        tag=tag.lower() if tag else None,
+        technique=technique.upper() if technique else None,
         min_severity=min_severity,
     )
     try:
