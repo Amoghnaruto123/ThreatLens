@@ -221,6 +221,7 @@ class AlertRule(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     min_severity: Mapped[int] = mapped_column(SmallInteger, default=80)
+    kind: Mapped[str] = mapped_column(String(20), default="indicator", server_default="indicator")
     indicator_types: Mapped[list | None] = mapped_column(JSONB)
     feed_names: Mapped[list | None] = mapped_column(JSONB)
     assign_to: Mapped[str | None] = mapped_column(String(64))
@@ -251,3 +252,72 @@ class Alert(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class IncidentStatus(str, enum.Enum):
+    open = "open"
+    investigating = "investigating"
+    contained = "contained"
+    closed = "closed"
+
+
+class SecurityEvent(Base):
+    __tablename__ = "security_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    source: Mapped[str] = mapped_column(String(50))
+    host: Mapped[str | None] = mapped_column(String(255))
+    observable: Mapped[str] = mapped_column(Text)
+    observable_type: Mapped[str] = mapped_column(String(20))
+    action: Mapped[str | None] = mapped_column(String(20))
+    raw: Mapped[dict | None] = mapped_column(JSONB)
+    matched_indicator_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("indicators.id", ondelete="SET NULL"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    status: Mapped[IncidentStatus] = mapped_column(
+        Enum(IncidentStatus, name="incident_status"), default=IncidentStatus.open
+    )
+    severity_label: Mapped[str] = mapped_column(String(10), default="low")
+    owner: Mapped[str | None] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class IncidentAlert(Base):
+    __tablename__ = "incident_alerts"
+
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id", ondelete="CASCADE"), primary_key=True)
+
+
+class IncidentIndicator(Base):
+    __tablename__ = "incident_indicators"
+
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), primary_key=True)
+    indicator_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("indicators.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class IncidentTimeline(Base):
+    __tablename__ = "incident_timeline"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(30))
+    message: Mapped[str] = mapped_column(String(500))
+    details: Mapped[dict | None] = mapped_column(JSONB)

@@ -57,6 +57,7 @@ class RuleOut(BaseModel):
     feed_names: list[str] | None
     assign_to: str | None
     created_by: str | None
+    kind: str
 
 
 class RuleCreate(BaseModel):

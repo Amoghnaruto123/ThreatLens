@@ -67,7 +67,7 @@ def _candidates(db: Session, rule: AlertRule):
 
 def evaluate_rules(db: Session) -> dict:
     ensure_default_rules(db)
-    rules = db.scalars(select(AlertRule).where(AlertRule.enabled.is_(True)).order_by(AlertRule.id)).all()
+    rules = db.scalars(select(AlertRule).where(AlertRule.enabled.is_(True), AlertRule.kind == "indicator").order_by(AlertRule.id)).all()
     by_rule = {}
     for rule in rules:
         rows = _candidates(db, rule)
