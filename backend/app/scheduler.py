@@ -12,6 +12,7 @@ from app.models import Feed
 from app.enrichment.abuse_service import enrich_abuse
 from app.enrichment.service import enrich_ips
 from app.scoring import rescore_all
+from app.search import reindex_all
 
 log = logging.getLogger("threatlens.scheduler")
 _scheduler: BackgroundScheduler | None = None
@@ -52,6 +53,11 @@ def enrich_job() -> None:
             log.warning("rescore after enrichment: %s", rescore_all(db))
 
 
+def reindex_job() -> None:
+    with SessionLocal() as db:
+        log.warning("search reindex: %s", reindex_all(db))
+
+
 def start_scheduler() -> None:
     global _scheduler
     if _scheduler is not None or not Settings().scheduler_enabled:
@@ -83,6 +89,15 @@ def start_scheduler() -> None:
         max_instances=1,
         coalesce=True,
         next_run_time=datetime.now(timezone.utc) + timedelta(seconds=90),
+    )
+    _scheduler.add_job(
+        reindex_job,
+        "interval",
+        minutes=10,
+        id="reindex",
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now(timezone.utc) + timedelta(seconds=120),
     )
     _scheduler.start()
 
