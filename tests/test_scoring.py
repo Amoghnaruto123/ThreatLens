@@ -20,16 +20,16 @@ ALL_FEEDS = ["Feodo Tracker", "URLhaus", "ThreatFox"]
 # (confidence, age, feeds, type, status, abuse_score, expected_total, expected_label)
 CASES = [
     (85, timedelta(hours=12), ["Feodo Tracker"], T.ip, S.active, None, 74, "high"),
-    (85, timedelta(days=265), ["Feodo Tracker"], T.ip, S.active, None, 49, "medium"),
-    (75, timedelta(days=2), ["ThreatFox"], T.hash_sha256, S.active, None, 64, "high"),
+    (85, timedelta(days=265), ["Feodo Tracker"], T.ip, S.active, None, 49, "low"),
+    (75, timedelta(days=2), ["ThreatFox"], T.hash_sha256, S.active, None, 64, "medium"),
     (90, timedelta(days=10), ALL_FEEDS, T.domain, S.active, None, 81, "critical"),
     (100, timedelta(0), ["Feodo Tracker"], T.hash_sha256, S.whitelisted, None, 0, "low"),
     (100, timedelta(0), ["Feodo Tracker"], T.hash_sha256, S.expired, None, 25, "low"),
     (50, timedelta(days=100), [], T.url, S.active, None, 24, "low"),
     (0, timedelta(days=200), ["SomeNewFeed"], T.ip, S.active, None, 10, "low"),
-    (60, timedelta(days=3), ["URLhaus", "URLhaus"], T.url, S.active, None, 58, "medium"),
+    (60, timedelta(days=3), ["URLhaus", "URLhaus"], T.url, S.active, None, 58, "low"),
     (85, timedelta(hours=12), ["Feodo Tracker"], T.ip, S.active, 100, 79, "high"),
-    (85, timedelta(hours=12), ["Feodo Tracker"], T.ip, S.active, 0, 59, "medium"),
+    (85, timedelta(hours=12), ["Feodo Tracker"], T.ip, S.active, 0, 59, "low"),
     (90, timedelta(days=10), ALL_FEEDS, T.domain, S.active, 50, 75, "high"),
 ]
 
@@ -87,7 +87,7 @@ def test_corroboration_points(count, points):
 
 @pytest.mark.parametrize(
     "score,label",
-    [(100, "critical"), (80, "critical"), (79, "high"), (60, "high"), (59, "medium"), (40, "medium"), (39, "low"), (0, "low")],
+    [(100, "critical"), (80, "critical"), (79, "high"), (70, "high"), (69, "medium"), (60, "medium"), (59, "low"), (0, "low")],
 )
 def test_label_boundaries(score, label):
     assert severity_label(score) == label

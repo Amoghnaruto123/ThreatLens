@@ -54,9 +54,9 @@ class ScoreBreakdown:
 def severity_label(score: int) -> str:
     if score >= 80:
         return "critical"
-    if score >= 60:
+    if score >= 70:
         return "high"
-    if score >= 40:
+    if score >= 60:
         return "medium"
     return "low"
 
