@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
+const API = process.env.THREATLENS_API ?? "http://127.0.0.1:8001";
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -11,6 +12,9 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${API}/api/:path*` }];
   },
 };
 
