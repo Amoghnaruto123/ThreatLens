@@ -20,6 +20,7 @@ from app.models import (
     IndicatorType,
     SecurityEvent,
 )
+from app.realtime import publish
 from app.scoring import severity_label
 
 SIGHTING_RULE = "Internal sighting of known indicator"
@@ -59,6 +60,8 @@ def correlate(db: Session, events, user=None) -> dict:
     rule = ensure_sighting_rule(db)
     now = datetime.now(timezone.utc)
     matched = suppressed = alerts_created = 0
+    created_alerts = []
+    incident_updates = []
     for e in events:
         match = None
         for value, kind in match_candidates(e.observable, e.observable_type):
@@ -96,14 +99,19 @@ def correlate(db: Session, events, user=None) -> dict:
                 assignee=rule.assign_to,
             )
             .on_conflict_do_nothing(constraint="uq_alert_rule_indicator")
+            .returning(Alert.id, Alert.title, Alert.severity_label, Alert.severity_score)
         )
-        alerts_created += result.rowcount or 0
+        created = result.first()
+        if created is not None:
+            alerts_created += 1
+            created_alerts.append(created)
         open_incidents = db.scalars(
             select(IncidentIndicator.incident_id)
             .join(Incident, Incident.id == IncidentIndicator.incident_id)
             .where(IncidentIndicator.indicator_id == match.id, Incident.status != IncidentStatus.closed)
         ).all()
         for incident_id in open_incidents:
+            incident_updates.append((incident_id, match.value, e.host, e.source))
             db.add(
                 IncidentTimeline(
                     incident_id=incident_id,
@@ -115,6 +123,12 @@ def correlate(db: Session, events, user=None) -> dict:
                 )
             )
     db.commit()
+    for a in created_alerts:
+        publish("alerts.stream", {"type": "alert.created", "id": a.id, "title": a.title,
+                                  "severity_label": a.severity_label, "severity_score": a.severity_score})
+    for incident_id, value, host, source in incident_updates:
+        publish(f"incidents.{incident_id}", {"type": "timeline.event_correlated", "incident_id": incident_id,
+                                             "message": f"Sighting of {value} on {host or 'unknown host'} via {source}"})
     result = {
         "received": len(events),
         "matched": matched,

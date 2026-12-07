@@ -12,6 +12,7 @@ from app.feeds.registry import ensure_default_feeds
 from app.models import Feed
 from app.enrichment.abuse_service import enrich_abuse
 from app.enrichment.service import enrich_ips
+from app.realtime import publish
 from app.scoring import rescore_all
 from app.search import reindex_all
 
@@ -36,6 +37,8 @@ def poll_due_feeds() -> None:
             result = ingest_feed(db, feed)
             polled = True
             log.warning("scheduled feed poll: %s", result)
+            publish("system.health", {"type": "feed.poll", "feed": result.get("feed"),
+                                      "outcome": result.get("outcome"), "message": result.get("message")})
         if polled:
             log.warning("rescore after poll: %s", rescore_all(db))
 

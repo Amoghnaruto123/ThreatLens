@@ -14,6 +14,7 @@ from app.deps import client_ip, require_permission
 from app.feeds.registry import ADAPTERS
 from app.models import Alert, AlertRule, AlertStatus, IndicatorType, User
 from app.permissions import has_permission
+from app.realtime import publish
 
 router = APIRouter(prefix="/api/v1", tags=["alerts"])
 
@@ -168,6 +169,8 @@ def update_alert(
             resource_id=str(alert.id), ip=client_ip(request), details=changes,
         )
         db.refresh(alert)
+        publish("alerts.stream", {"type": "alert.updated", "id": alert.id,
+                                  "status": alert.status.value, "assignee": alert.assignee})
     return AlertOut.model_validate(alert)
 
 

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.audit import log_event
 from app.db import SessionLocal
+from app.realtime import publish
 from app.models import Enrichment, Feed, Indicator, IndicatorSource, IndicatorStatus, IndicatorType
 
 WEIGHTS = {
@@ -176,6 +177,7 @@ def rescore_all(db: Session) -> dict:
     ).all()
 
     changes = []
+    crossed = []
     for r in rows:
         score = compute_score(
             confidence=r.confidence,
@@ -188,11 +190,16 @@ def rescore_all(db: Session) -> dict:
         ).total
         if score != r.severity_score:
             changes.append({"id": r.id, "severity_score": score})
+            if score >= 80 > r.severity_score:
+                crossed.append({"type": "indicator.critical", "id": str(r.id),
+                                "indicator_type": r.type.value, "severity_score": score})
 
     for start in range(0, len(changes), 1000):
         db.execute(update(Indicator), changes[start : start + 1000])
     db.commit()
 
+    for item in crossed[:50]:
+        publish("indicators.high_severity", item)
     result = {"checked": len(rows), "changed": len(changes)}
     if changes:
         log_event(db, action="scoring.rescore", username="system", resource_type="indicator", details=result)

@@ -26,6 +26,7 @@ from app.models import (
     User,
 )
 from app.permissions import has_permission
+from app.realtime import publish
 from app.scoring import severity_label
 
 router = APIRouter(prefix="/api/v1", tags=["incidents"])
@@ -356,6 +357,8 @@ def update_incident(
         changes["note_added"] = True
     if changes:
         db.commit()
+        publish(f"incidents.{inc.id}", {"type": "incident.updated", "id": inc.id,
+                                        "status": inc.status.value, "changes": changes})
         log_event(db, action="incident.update", user=user, resource_type="incident",
                   resource_id=str(inc.id), ip=client_ip(request), details=changes)
     return _incident_out(db, inc)
