@@ -33,7 +33,14 @@ TYPE_POINTS = {
     IndicatorType.email: 2,
 }
 
-FEED_REPUTATION = {"Feodo Tracker": 10, "URLhaus": 8, "ThreatFox": 7}
+FEED_REPUTATION = {
+    "Feodo Tracker": 10,
+    "CISA KEV": 10,
+    "URLhaus": 8,
+    "MalwareBazaar": 8,
+    "ThreatFox": 7,
+    "OpenPhish": 7,
+}
 DEFAULT_FEED_REPUTATION = 5
 EXPIRED_CAP = 25
 

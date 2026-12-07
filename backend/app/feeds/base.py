@@ -1,4 +1,5 @@
 import ipaddress
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -27,6 +28,8 @@ class NormalizedIndicator:
     raw: dict = field(default_factory=dict)
 
 
+CVE_RE = re.compile(r"^CVE-\d{4}-\d{4,}$")
+
 HASH_TYPES = (IndicatorType.hash_md5, IndicatorType.hash_sha1, IndicatorType.hash_sha256)
 
 
@@ -53,6 +56,9 @@ def normalize_value(kind: IndicatorType, value: str) -> str | None:
             return None
     if kind == IndicatorType.domain:
         return value.lower().rstrip(".")
+    if kind == IndicatorType.cve:
+        value = value.upper()
+        return value if CVE_RE.match(value) else None
     if kind in HASH_TYPES:
         return value.lower()
     return value
