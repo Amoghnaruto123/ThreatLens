@@ -17,7 +17,7 @@ export function useMe(): Me {
 const NAV = [
   { href: "/analyst", label: "Alert queue", perm: "alerts.manage", ready: true },
   { href: "/incidents", label: "Incidents", perm: "incidents.manage", ready: true },
-  { href: "/hunt", label: "Threat hunting", perm: "intel.search", ready: false },
+  { href: "/hunt", label: "Threat hunting", perm: "intel.search", ready: true },
   { href: "/executive", label: "Executive", perm: "dashboards.view", ready: false },
 ];
 

@@ -77,3 +77,17 @@ def test_tag_and_technique_filters_are_built():
     filters = build_query(tag="c2", technique="T1071")["bool"]["filter"]
     assert {"term": {"tags": "c2"}} in filters
     assert {"term": {"techniques": "T1071"}} in filters
+
+
+def test_malware_names_differing_only_in_case_are_merged():
+    from app.search import canonical_malware, malware_canonical_map
+
+    rows = [
+        SimpleNamespace(malware=["SNOWLIGHT", "Snowlight"]),
+        SimpleNamespace(malware=["SNOWLIGHT"]),
+        SimpleNamespace(malware=["Mirai", None]),
+    ]
+    canonical = malware_canonical_map(rows)
+    assert canonical["snowlight"] == "SNOWLIGHT"
+    assert canonical_malware(["Snowlight", "SNOWLIGHT", "Mirai"], canonical) == ["Mirai", "SNOWLIGHT"]
+    assert canonical_malware(["Snowlight"]) == ["Snowlight"]

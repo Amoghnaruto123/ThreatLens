@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from datetime import datetime, timezone
 
 from elasticsearch import ApiError, Elasticsearch, TransportError, helpers
@@ -98,7 +99,26 @@ def build_query(
     return {"bool": {"must": must, "filter": filters}}
 
 
-def make_document(r) -> dict:
+def malware_canonical_map(rows) -> dict:
+    """Pick one spelling per malware family (feeds disagree on case), using the most common one."""
+    counts: dict = {}
+    for r in rows:
+        for name in r.malware or []:
+            if name:
+                counts.setdefault(name.casefold(), Counter())[name] += 1
+    return {key: c.most_common(1)[0][0] for key, c in counts.items()}
+
+
+def canonical_malware(names, canonical=None) -> list:
+    out: dict = {}
+    for name in names or []:
+        if name:
+            key = name.casefold()
+            out.setdefault(key, (canonical or {}).get(key, name))
+    return sorted(out.values())
+
+
+def make_document(r, canonical=None) -> dict:
     return {
         "value": r.value,
         "type": r.type.value,
@@ -110,7 +130,7 @@ def make_document(r) -> dict:
         "first_seen": r.first_seen.isoformat(),
         "last_seen": r.last_seen.isoformat(),
         "sources": sorted(set(r.feeds or [])),
-        "malware": sorted({m for m in (r.malware or []) if m}),
+        "malware": canonical_malware(r.malware, canonical),
         "country": r.country,
         "asn": r.asn,
         "hosting": r.hosting,
@@ -206,9 +226,10 @@ def reindex_all(db: Session) -> dict:
         es = get_client()
         ensure_index(es)
         rows = _rows(db)
+        canonical = malware_canonical_map(rows)
         tags, techniques = load_labels(db)
         actions = (
-            {"_op_type": "index", "_index": INDEX, "_id": str(r.id), "_source": with_labels(make_document(r), r.id, tags, techniques)}
+            {"_op_type": "index", "_index": INDEX, "_id": str(r.id), "_source": with_labels(make_document(r, canonical), r.id, tags, techniques)}
             for r in rows
         )
         ok, failed = helpers.bulk(es, actions, chunk_size=1000, stats_only=True, raise_on_error=False)
