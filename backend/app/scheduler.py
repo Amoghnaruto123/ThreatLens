@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy import select
 
+from app.alerts import evaluate_rules
 from app.config import Settings
 from app.db import SessionLocal
 from app.feeds.ingest import ingest_feed
@@ -58,6 +59,13 @@ def reindex_job() -> None:
         log.warning("search reindex: %s", reindex_all(db))
 
 
+def alert_job() -> None:
+    with SessionLocal() as db:
+        result = evaluate_rules(db)
+        if result.get("created"):
+            log.warning("alert rules: %s", result)
+
+
 def start_scheduler() -> None:
     global _scheduler
     if _scheduler is not None or not Settings().scheduler_enabled:
@@ -98,6 +106,15 @@ def start_scheduler() -> None:
         max_instances=1,
         coalesce=True,
         next_run_time=datetime.now(timezone.utc) + timedelta(seconds=120),
+    )
+    _scheduler.add_job(
+        alert_job,
+        "interval",
+        minutes=2,
+        id="alerts",
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now(timezone.utc) + timedelta(seconds=60),
     )
     _scheduler.start()
 
