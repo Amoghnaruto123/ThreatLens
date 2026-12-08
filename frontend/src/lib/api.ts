@@ -117,3 +117,32 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   }
   return (await res.json()) as T;
 }
+
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const send = () => {
+    const headers = new Headers();
+    const token = read(ACCESS);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(`/api/v1${path}`, { headers });
+  };
+  let res = await send();
+  if (res.status === 401 && (await refreshTokens())) res = await send();
+  if (!res.ok) {
+    let detail = `Download failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(res.status, detail);
+  }
+  const blob = await res.blob();
+  const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "");
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = match?.[1] ?? fallbackName;
+  a.click();
+  URL.revokeObjectURL(url);
+}

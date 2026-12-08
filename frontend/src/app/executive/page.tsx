@@ -304,7 +304,7 @@ function BandBar({ bands }: { bands: Record<Band, number> }) {
               {b}
             </span>
             <span className="tabular-nums">{bands[b].toLocaleString()}</span>
-            <span className="text-xs text-slate-500"> ({Math.round((bands[b] / total) * 100)}%)</span>
+            <span className="text-xs text-slate-500"> ({bands[b] > 0 && bands[b] / total < 0.01 ? "<1" : Math.round((bands[b] / total) * 100)}%)</span>
           </div>
         ))}
       </div>
