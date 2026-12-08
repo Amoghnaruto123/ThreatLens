@@ -84,7 +84,7 @@ function AlertQueueGate() {
       <div className="p-8">
         <h1 className="text-lg font-semibold">Alert queue</h1>
         <p className="mt-2 text-sm text-slate-400">
-          Your role ({pretty(me.role)}) does not include the alert queue.
+          Your role ({pretty(me.role)}) does not include the alert queue.{" "}<a href="/executive" className="text-sky-300 underline underline-offset-2">Open the Executive overview</a>.
         </p>
       </div>
     );
