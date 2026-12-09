@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from jose import jwt
+import jwt
 
 from app.config import Settings
 

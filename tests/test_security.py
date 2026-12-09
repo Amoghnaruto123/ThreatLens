@@ -1,5 +1,6 @@
 import pytest
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 
 from app.security import (
     create_access_token,
@@ -29,7 +30,7 @@ def test_access_and_refresh_tokens_are_typed():
 def test_forged_token_is_rejected():
     forged = jwt.encode(
         {"sub": "u1", "type": "access", "role": "administrator"},
-        "wrong-secret",
+        "wrong-secret-of-a-realistic-length-for-hmac-sha256-keys",
         algorithm="HS256",
     )
     with pytest.raises(JWTError):

@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 
 import redis
 from elasticsearch import Elasticsearch
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from sqlalchemy import text
 
 from app.config import Settings
@@ -21,6 +21,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ThreatLens API", version="0.4.0", lifespan=lifespan)
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
 app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(indicators.router)

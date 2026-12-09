@@ -12,7 +12,7 @@ def _expect_blocked(sql: str) -> None:
             conn.execute(
                 text("INSERT INTO audit_log (action, outcome) VALUES ('test.insert', 'success')")
             )
-            with pytest.raises(DBAPIError, match="append-only"):
+            with pytest.raises(DBAPIError, match="append-only|permission denied"):
                 conn.execute(text(sql))
         finally:
             trans.rollback()

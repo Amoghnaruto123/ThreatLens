@@ -6,7 +6,11 @@ from alembic import context
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.db import Base, db_url, engine  # noqa: E402
+from sqlalchemy import create_engine  # noqa: E402
+
+from app.db import Base, owner_url as db_url  # noqa: E402
+
+engine = create_engine(db_url)
 from app import models  # noqa: E402,F401
 
 config = context.config
