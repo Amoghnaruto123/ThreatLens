@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import AppShell, { useMe } from "@/components/AppShell";
+import DomainAnalysis from "@/components/DomainAnalysis";
 import HashVerdicts from "@/components/HashVerdicts";
 import SeverityBadge from "@/components/SeverityBadge";
 import { api, type Me } from "@/lib/api";
@@ -377,6 +378,7 @@ function DetailPanel({ alert, onClose }: { alert: Alert; onClose: () => void }) 
           </div>
 
           <div>
+            <DomainAnalysis value={data.detail.value} type={data.detail.type} />
             {data.detail.type.startsWith("hash_") && <HashVerdicts hash={data.detail.value} />}
             <h3 className="text-xs font-medium uppercase tracking-wide text-slate-400">Why it scored {String(data.score.computed.total)}</h3>
             <div className="mt-2 space-y-2">

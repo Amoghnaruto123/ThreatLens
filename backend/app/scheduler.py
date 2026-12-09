@@ -11,6 +11,7 @@ from app.feeds.ingest import ingest_feed
 from app.feeds.registry import ensure_default_feeds
 from app.models import Feed
 from app.enrichment.abuse_service import enrich_abuse
+from app.enrichment.domain_service import enrich_domains
 from app.enrichment.service import enrich_ips
 from app.realtime import publish
 from app.scoring import rescore_all
@@ -53,6 +54,7 @@ def enrich_job() -> None:
         log.warning("enrichment run: %s", enrich_ips(db, limit=300))
         abuse = enrich_abuse(db)
         log.warning("abuseipdb run: %s", abuse)
+        log.warning("domain run: %s", enrich_domains(db))
         if abuse.get("enriched"):
             log.warning("rescore after enrichment: %s", rescore_all(db))
 
