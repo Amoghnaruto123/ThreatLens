@@ -18,7 +18,7 @@ cryptography==50.0.2
 cyclonedx-python-lib==11.14.0
 defusedxml==0.7.1
 elastic-transport==8.19.1
-elasticsearch==8.19.3
+elasticsearch==9.5.1
 fastapi==0.165.0
 filelock==4.4.1
 fonttools==4.69.1
