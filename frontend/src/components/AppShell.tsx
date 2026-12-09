@@ -18,6 +18,7 @@ const NAV = [
   { href: "/analyst", label: "Alert queue", perm: "alerts.manage", ready: true },
   { href: "/incidents", label: "Incidents", perm: "incidents.manage", ready: true },
   { href: "/hunt", label: "Threat hunting", perm: "intel.search", ready: true },
+  { href: "/events", label: "Event search", perm: "intel.search", ready: true },
   { href: "/executive", label: "Executive", perm: "dashboards.view", ready: true },
   { href: "/reports", label: "Reports", perm: "reports.generate", ready: true },
 ];

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.db import SessionLocal
 from app.models import (
-    Enrichment, Feed, Indicator, IndicatorSource, IndicatorTag, IndicatorTechnique, Tag,
+    Enrichment, Feed, Indicator, IndicatorSource, IndicatorTag, IndicatorTechnique, SecurityEvent, Tag,
 )
 from app.scoring import severity_label
 
@@ -166,6 +166,103 @@ def patch_document(indicator_id, fields: dict) -> None:
         pass
 
 
+EVENTS_INDEX = "threatlens-events"
+EVENT_MAPPINGS = {
+    "properties": {
+        "occurred_at": {"type": "date"},
+        "source": {"type": "keyword"},
+        "host": {"type": "keyword"},
+        "observable": {"type": "wildcard"},
+        "observable_type": {"type": "keyword"},
+        "action": {"type": "keyword"},
+        "matched": {"type": "boolean"},
+        "matched_indicator_id": {"type": "keyword"},
+        "severity_score": {"type": "integer"},
+        "severity_label": {"type": "keyword"},
+    }
+}
+EVENT_FACETS = {
+    "matched": {"terms": {"field": "matched", "size": 2}},
+    "source": {"terms": {"field": "source", "size": 10}},
+    "action": {"terms": {"field": "action", "size": 5}},
+    "observable_type": {"terms": {"field": "observable_type", "size": 10}},
+    "host": {"terms": {"field": "host", "size": 10}},
+}
+
+
+def build_event_query(*, q=None, source=None, host=None, action=None, observable_type=None, matched=None) -> dict:
+    filters = []
+    for field, value in (("source", source), ("host", host), ("action", action), ("observable_type", observable_type)):
+        if value:
+            filters.append({"term": {field: value}})
+    if matched is not None:
+        filters.append({"term": {"matched": matched}})
+    must = [{"match_all": {}}]
+    if q:
+        pattern = f"*{escape_wildcard(q)}*"
+        must = [
+            {
+                "bool": {
+                    "should": [
+                        {"wildcard": {"observable": {"value": pattern, "case_insensitive": True}}},
+                        {"wildcard": {"host": {"value": pattern, "case_insensitive": True}}},
+                    ],
+                    "minimum_should_match": 1,
+                }
+            }
+        ]
+    return {"bool": {"must": must, "filter": filters}}
+
+
+def make_event_document(e, score) -> dict:
+    return {
+        "occurred_at": e.occurred_at.isoformat(),
+        "source": e.source,
+        "host": e.host,
+        "observable": e.observable,
+        "observable_type": e.observable_type,
+        "action": e.action,
+        "matched": e.matched_indicator_id is not None,
+        "matched_indicator_id": str(e.matched_indicator_id) if e.matched_indicator_id else None,
+        "severity_score": score,
+        "severity_label": severity_label(score) if score is not None else None,
+    }
+
+
+def _event_rows(db: Session, since_id: int = 0):
+    return db.execute(
+        select(SecurityEvent, Indicator.severity_score)
+        .outerjoin(Indicator, Indicator.id == SecurityEvent.matched_indicator_id)
+        .where(SecurityEvent.id >= since_id)
+    ).all()
+
+
+def _index_events(es: Elasticsearch, rows) -> tuple[int, int]:
+    if not es.indices.exists(index=EVENTS_INDEX):
+        es.indices.create(
+            index=EVENTS_INDEX,
+            mappings=EVENT_MAPPINGS,
+            settings={"number_of_shards": 1, "number_of_replicas": 0},
+        )
+    actions = (
+        {"_op_type": "index", "_index": EVENTS_INDEX, "_id": str(e.id), "_source": make_event_document(e, score)}
+        for e, score in rows
+    )
+    ok, failed = helpers.bulk(es, actions, chunk_size=1000, stats_only=True, raise_on_error=False)
+    es.indices.refresh(index=EVENTS_INDEX)
+    return ok, failed
+
+
+def index_events_since(db: Session, since_id: int) -> None:
+    """Best-effort: make freshly ingested events searchable straight away. The periodic reindex is the safety net."""
+    try:
+        rows = _event_rows(db, since_id)
+        if rows:
+            _index_events(get_client(), rows)
+    except (ApiError, TransportError):
+        pass
+
+
 def ensure_index(es: Elasticsearch) -> None:
     if es.indices.exists(index=INDEX):
         es.indices.put_mapping(index=INDEX, properties=MAPPINGS["properties"])
@@ -234,7 +331,8 @@ def reindex_all(db: Session) -> dict:
         )
         ok, failed = helpers.bulk(es, actions, chunk_size=1000, stats_only=True, raise_on_error=False)
         es.indices.refresh(index=INDEX)
-        return {"indexed": ok, "failed": failed}
+        ev_ok, ev_failed = _index_events(es, _event_rows(db))
+        return {"indexed": ok, "failed": failed, "events_indexed": ev_ok, "events_failed": ev_failed}
     except (ApiError, TransportError) as e:
         return {"error": f"{type(e).__name__}: {e}"}
 

@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,7 @@ from app.models import (
 )
 from app.realtime import publish
 from app.scoring import severity_label
+from app.search import index_events_since
 
 SIGHTING_RULE = "Internal sighting of known indicator"
 
@@ -58,6 +59,7 @@ def ensure_sighting_rule(db: Session) -> AlertRule:
 
 def correlate(db: Session, events, user=None) -> dict:
     rule = ensure_sighting_rule(db)
+    first_new_id = (db.scalar(select(func.max(SecurityEvent.id))) or 0) + 1
     now = datetime.now(timezone.utc)
     matched = suppressed = alerts_created = 0
     created_alerts = []
@@ -129,6 +131,7 @@ def correlate(db: Session, events, user=None) -> dict:
     for incident_id, value, host, source in incident_updates:
         publish(f"incidents.{incident_id}", {"type": "timeline.event_correlated", "incident_id": incident_id,
                                              "message": f"Sighting of {value} on {host or 'unknown host'} via {source}"})
+    index_events_since(db, first_new_id)
     result = {
         "received": len(events),
         "matched": matched,

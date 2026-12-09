@@ -91,3 +91,34 @@ def test_malware_names_differing_only_in_case_are_merged():
     assert canonical["snowlight"] == "SNOWLIGHT"
     assert canonical_malware(["Snowlight", "SNOWLIGHT", "Mirai"], canonical) == ["Mirai", "SNOWLIGHT"]
     assert canonical_malware(["Snowlight"]) == ["Snowlight"]
+
+
+def test_event_query_filters_and_text():
+    from app.search import build_event_query
+
+    q = build_event_query(q="WS-01*", source="firewall", action="allowed", matched=True)
+    filters = q["bool"]["filter"]
+    assert {"term": {"source": "firewall"}} in filters
+    assert {"term": {"action": "allowed"}} in filters
+    assert {"term": {"matched": True}} in filters
+    should = q["bool"]["must"][0]["bool"]["should"]
+    assert should[0]["wildcard"]["observable"]["value"] == "*WS-01\\**"
+    assert should[1]["wildcard"]["host"]["value"] == "*WS-01\\**"
+
+
+def test_event_query_without_filters_matches_all():
+    from app.search import build_event_query
+
+    assert build_event_query() == {"bool": {"must": [{"match_all": {}}], "filter": []}}
+
+
+def test_event_documents_carry_match_severity():
+    from app.search import make_event_document
+
+    e = SimpleNamespace(occurred_at=DT, source="firewall", host="WS-014", observable="50.16.16.211",
+                        observable_type="ip", action="allowed", matched_indicator_id=uuid.uuid4())
+    doc = make_event_document(e, 64)
+    assert doc["matched"] is True and doc["severity_label"] == "medium"
+    e.matched_indicator_id = None
+    doc = make_event_document(e, None)
+    assert doc["matched"] is False and doc["severity_label"] is None
