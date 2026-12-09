@@ -68,7 +68,7 @@ rsa==4.9.1
 simplejson==4.3.0
 six==1.17.0
 sortedcontainers==2.4.0
-SQLAlchemy==2.1.9
+SQLAlchemy==2.1.10
 starlette==1.10.0
 stevedore==5.10.0
 stix2==3.0.2
