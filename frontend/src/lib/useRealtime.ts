@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getAccessToken } from "./api";
+import { wsTicket } from "./api";
 
 export type RealtimeMessage = {
   channel: string;
@@ -26,11 +26,24 @@ export function useRealtime(channels: string[], onMessage: (m: RealtimeMessage) 
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const open = () => {
-      const token = getAccessToken();
-      if (!token || stopped) return;
+    const retry = () => {
+      if (stopped) return;
+      attempt = Math.min(attempt + 1, 6);
+      timer = setTimeout(() => void open(), 1000 * 2 ** (attempt - 1));
+    };
+
+    const open = async () => {
+      if (stopped) return;
+      let ticket: string;
+      try {
+        ticket = await wsTicket();
+      } catch {
+        retry();
+        return;
+      }
+      if (stopped) return;
       socket = new WebSocket(WS_URL);
-      socket.onopen = () => socket?.send(JSON.stringify({ token }));
+      socket.onopen = () => socket?.send(JSON.stringify({ ticket }));
       socket.onmessage = (event) => {
         let msg: { type?: string; channel?: string; at?: string; data?: Record<string, unknown> };
         try {
@@ -50,13 +63,11 @@ export function useRealtime(channels: string[], onMessage: (m: RealtimeMessage) 
       };
       socket.onclose = () => {
         setConnected(false);
-        if (stopped) return;
-        attempt = Math.min(attempt + 1, 6);
-        timer = setTimeout(open, 1000 * 2 ** (attempt - 1));
+        retry();
       };
     };
 
-    open();
+    void open();
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);

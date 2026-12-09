@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import uuid
 
 import redis.asyncio as aioredis
@@ -14,24 +15,39 @@ from app.models import User
 from app.permissions import has_permission
 from app.realtime import DEFAULT_CHANNELS, MAX_SUBSCRIPTIONS, REDIS_CHANNEL, channel_allowed
 from app.security import decode_token
+from app.sessions import is_revoked, redeem_ticket
 
 router = APIRouter()
 AUTH_TIMEOUT_SECONDS = 5
+SESSION_EXPIRED_CODE = 4401
 
 
-def _authenticate(token: str):
+def _authenticate(first):
+    """Accepts {"ticket": ...} from the browser or {"token": ...} from scripts. Returns (username, role, deadline)."""
+    if not isinstance(first, dict):
+        return None
     try:
-        payload = decode_token(token)
-        if payload.get("type") != "access":
+        if isinstance(first.get("ticket"), str):
+            uid = redeem_ticket(first["ticket"])
+            if uid is None:
+                return None
+            user_id = uuid.UUID(uid)
+            deadline = time.time() + Settings().access_token_minutes * 60
+        elif isinstance(first.get("token"), str):
+            payload = decode_token(first["token"])
+            if payload.get("type") != "access" or is_revoked(payload.get("jti")):
+                return None
+            user_id = uuid.UUID(payload["sub"])
+            deadline = float(payload["exp"])
+        else:
             return None
-        user_id = uuid.UUID(payload["sub"])
-    except (JWTError, KeyError, ValueError):
+    except (JWTError, KeyError, ValueError, TypeError):
         return None
     with SessionLocal() as db:
         user = db.scalar(select(User).options(joinedload(User.role)).where(User.id == user_id))
         if user is None or not user.is_active:
             return None
-        return user.username, user.role.name
+        return user.username, user.role.name, deadline
 
 
 @router.websocket("/api/v1/ws")
@@ -39,21 +55,21 @@ async def realtime(websocket: WebSocket):
     await websocket.accept()
     try:
         first = await asyncio.wait_for(websocket.receive_json(), timeout=AUTH_TIMEOUT_SECONDS)
-        token = first.get("token") if isinstance(first, dict) else None
     except WebSocketDisconnect:
         return
     except Exception:
-        token = None
-    ident = await asyncio.to_thread(_authenticate, token) if isinstance(token, str) else None
+        first = None
+    ident = await asyncio.to_thread(_authenticate, first)
     if ident is None or not has_permission(ident[1], "dashboards.view"):
         await websocket.send_json({"type": "error", "detail": "authentication failed"})
         await websocket.close(code=1008)
         return
 
-    username, role = ident
+    username, role, deadline = ident
     subs = {c for c in DEFAULT_CHANNELS if channel_allowed(role, c)}
     await websocket.send_json(
-        {"type": "welcome", "user": username, "role": role, "subscriptions": sorted(subs)}
+        {"type": "welcome", "user": username, "role": role, "subscriptions": sorted(subs),
+         "expires_in": max(0, int(deadline - time.time()))}
     )
 
     client = aioredis.from_url(Settings().redis_url)
@@ -94,7 +110,12 @@ async def realtime(websocket: WebSocket):
                 {"type": "subscriptions", "subscriptions": sorted(subs), "rejected": rejected}
             )
 
-    tasks = [asyncio.create_task(pump()), asyncio.create_task(receive())]
+    async def expire():
+        await asyncio.sleep(max(0.0, deadline - time.time()))
+        await websocket.send_json({"type": "error", "detail": "session expired"})
+        await websocket.close(code=SESSION_EXPIRED_CODE)
+
+    tasks = [asyncio.create_task(pump()), asyncio.create_task(receive()), asyncio.create_task(expire())]
     try:
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for t in done:

@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from argon2 import PasswordHasher
@@ -23,7 +24,7 @@ def verify_password(password: str, hashed: str) -> bool:
 
 def _create_token(subject: str, token_type: str, lifetime: timedelta, extra: dict | None = None) -> str:
     now = datetime.now(timezone.utc)
-    payload = {"sub": subject, "type": token_type, "iat": now, "exp": now + lifetime}
+    payload = {"sub": subject, "type": token_type, "iat": now, "exp": now + lifetime, "jti": uuid.uuid4().hex}
     if extra:
         payload.update(extra)
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
