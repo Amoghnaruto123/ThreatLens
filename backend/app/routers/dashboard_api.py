@@ -19,6 +19,7 @@ from app.models import (
     SecurityEvent,
     User,
 )
+from app.models import IndicatorSource
 from app.search import INDEX, get_client
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
@@ -119,6 +120,34 @@ def summary(
         for f in db.scalars(select(Feed).order_by(Feed.id)).all()
     ]
 
+    active_sources = (
+        select(IndicatorSource.indicator_id)
+        .join(Indicator, Indicator.id == IndicatorSource.indicator_id)
+        .where(Indicator.status == IndicatorStatus.active)
+    )
+    per_indicator = func.count(func.distinct(IndicatorSource.indicator_id))
+    by_source = [
+        {"name": name, "count": count}
+        for name, count in db.execute(
+            select(Feed.name, per_indicator)
+            .join(IndicatorSource, IndicatorSource.feed_id == Feed.id)
+            .where(IndicatorSource.indicator_id.in_(active_sources))
+            .group_by(Feed.name)
+            .order_by(per_indicator.desc())
+        ).all()
+    ]
+    category = IndicatorSource.raw["category"].as_string()
+    by_category = [
+        {"name": name, "count": count}
+        for name, count in db.execute(
+            select(category, per_indicator)
+            .where(IndicatorSource.indicator_id.in_(active_sources), category.is_not(None))
+            .group_by(literal_column("1"))
+            .order_by(per_indicator.desc())
+            .limit(8)
+        ).all()
+    ]
+
     top_malware: list = []
     search_ok = True
     try:
@@ -145,6 +174,8 @@ def summary(
         "incidents": {"open": open_incidents, "by_status": incidents},
         "sightings": {"last_7_days": sightings, "hosts": hosts, "top_hosts": top_hosts, "max_score": max_sighted},
         "top_malware": top_malware,
+        "by_source": by_source,
+        "by_category": by_category,
         "feeds": feeds,
         "search_available": search_ok,
     }

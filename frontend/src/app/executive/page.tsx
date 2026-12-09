@@ -22,6 +22,8 @@ type Summary = {
   top_malware: { name: string; count: number }[];
   feeds: { name: string; last_polled_at: string | null; last_status: string | null; ok: boolean }[];
   search_available: boolean;
+  by_source: { name: string; count: number }[];
+  by_category: { name: string; count: number }[];
 };
 type MapPoint = { lat: number; lon: number; count: number; max_score: number };
 type MapData = { points: MapPoint[]; total_ips: number };
@@ -134,6 +136,15 @@ function Executive() {
       <Card title="Severity distribution" subtitle={`${s.indicators.active.toLocaleString()} active indicators`}>
         <BandBar bands={s.indicators.bands} />
       </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Indicators by source" subtitle="Active indicators per feed (one indicator can come from several feeds)">
+          <RankList rows={s.by_source.map((x) => ({ label: x.name, value: x.count }))} color="#38bdf8" />
+        </Card>
+        <Card title="Indicators by threat category" subtitle="As labelled by the reporting feed">
+          <RankList rows={s.by_category.map((x) => ({ label: x.name.replace(/_/g, " "), value: x.count }))} color="#a78bfa" />
+        </Card>
+      </div>
 
       {map && (
         <Card

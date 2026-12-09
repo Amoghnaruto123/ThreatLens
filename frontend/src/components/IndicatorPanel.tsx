@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import HashVerdicts from "./HashVerdicts";
 import SeverityBadge from "./SeverityBadge";
 import { api } from "@/lib/api";
 import { pretty, timeAgo } from "@/lib/format";
@@ -77,6 +78,7 @@ export default function IndicatorPanel({ indicatorId, onClose }: { indicatorId: 
           </div>
 
           <div>
+            {data.detail.type.startsWith("hash_") && <HashVerdicts hash={data.detail.value} />}
             <h3 className="text-xs font-medium uppercase tracking-wide text-slate-400">Why it scored {String(data.score.computed.total)}</h3>
             <div className="mt-2 space-y-2">
               {SCORE_PARTS.map(([key, label]) => {
