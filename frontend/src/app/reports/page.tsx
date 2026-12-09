@@ -42,6 +42,7 @@ function Reports() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async API fetch; state is only set after the request resolves
     void load();
   }, [load]);
 

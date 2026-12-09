@@ -130,9 +130,10 @@ function HuntGate() {
 }
 
 function Hunt() {
-  const [ready, setReady] = useState(false);
-  const [query, setQuery] = useState<Query>(EMPTY);
-  const [text, setText] = useState("");
+  // Hunting renders only in the browser (AppShell shows it after sign-in), so the URL can seed state directly.
+  const ready = true;
+  const [query, setQuery] = useState<Query>(readUrl);
+  const [text, setText] = useState(() => readUrl().q);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,12 +141,6 @@ function Hunt() {
   const [notice, setNotice] = useState<string | null>(null);
   const seq = useRef(0);
 
-  useEffect(() => {
-    const initial = readUrl();
-    setQuery(initial);
-    setText(initial.q);
-    setReady(true);
-  }, []);
 
   useEffect(() => {
     if (!ready) return;
@@ -161,6 +156,7 @@ function Hunt() {
     const params = toParams(query);
     window.history.replaceState(null, "", `?${params}`);
     const id = ++seq.current;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- marks the new search as in flight before the request starts
     setLoading(true);
     api<SearchResult>(`/search?${params}`)
       .then((r) => {

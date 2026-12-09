@@ -35,8 +35,6 @@ export default function IndicatorPanel({ indicatorId, onClose }: { indicatorId: 
 
   useEffect(() => {
     let cancelled = false;
-    setData(null);
-    setError(null);
     Promise.all([
       api<IndicatorDetail>(`/indicators/${indicatorId}`),
       api<ScoreExplain>(`/indicators/${indicatorId}/score`),

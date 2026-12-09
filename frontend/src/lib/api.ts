@@ -105,6 +105,7 @@ async function send(path: string, init: RequestInit = {}): Promise<Response> {
   if (res.status === 401 && (await refreshSession())) res = await run();
   if (res.status === 401) {
     mark(false);
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload on purpose: it discards all in-memory state once the session has ended
     window.location.href = "/login";
     throw new ApiError(401, "Session expired");
   }

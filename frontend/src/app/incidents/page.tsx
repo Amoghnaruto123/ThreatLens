@@ -101,6 +101,7 @@ function Incidents() {
   }, [filter]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async API fetch; state is only set after the request resolves
     void loadList();
   }, [loadList]);
 
@@ -191,6 +192,7 @@ function IncidentView({ id, onChanged }: { id: number; onChanged: () => Promise<
   }, [id]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async API fetch; state is only set after the request resolves
     void load();
   }, [load]);
 

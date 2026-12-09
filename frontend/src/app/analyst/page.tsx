@@ -128,6 +128,7 @@ function AlertQueue({ me }: { me: Me }) {
   }, [status, me.username]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async API fetch; state is only set after the request resolves
     void load();
   }, [load]);
 
@@ -281,7 +282,7 @@ function AlertQueue({ me }: { me: Me }) {
             </p>
           )}
         </div>
-        {selected && <DetailPanel alert={selected} onClose={() => setSelected(null)} />}
+        {selected && <DetailPanel key={selected.id} alert={selected} onClose={() => setSelected(null)} />}
       </div>
 
       <div className="pointer-events-none fixed bottom-4 right-4 z-30 flex w-80 flex-col gap-2">
@@ -332,8 +333,6 @@ function DetailPanel({ alert, onClose }: { alert: Alert; onClose: () => void }) 
 
   useEffect(() => {
     let cancelled = false;
-    setData(null);
-    setError(null);
     const id = alert.indicator_id;
     Promise.all([
       api<IndicatorDetail>(`/indicators/${id}`),
