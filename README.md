@@ -59,7 +59,7 @@ flowchart LR
 | Data | PostgreSQL 16, Elasticsearch 8, Redis 7 (all in Docker Compose) |
 | Background jobs | APScheduler inside the API process |
 | Reports and exports | fpdf2 (PDF), STIX 2.1 (validated with the OASIS stix2 library) |
-| Quality and security | pytest (173 tests), Bandit, pip-audit, npm audit, ESLint, GitHub Actions, Dependabot |
+| Quality and security | pytest (214 tests), Bandit, pip-audit, npm audit, ESLint, GitHub Actions, Dependabot |
 
 ## Intelligence sources
 
@@ -131,17 +131,32 @@ API documentation is served at http://127.0.0.1:8001/docs. Synthetic internal ev
 
 ```powershell
 $env:PYTHONPATH = "backend"
-pytest -q                          # 173 tests (needs the PostgreSQL container running)
+pytest -q                          # 214 tests (needs the PostgreSQL container running)
 bandit -r backend/app -ll
 pip-audit
 ```
 
 ## Differences from the PRD
 
-- **Kubernetes and a Celery worker tier** are replaced by Docker Compose and APScheduler. That suits a single-machine build; the services are separated so they can be split out later.
-- **TAXII 2.1 ingestion** is not implemented; STIX 2.1 export is.
-- **Saved hunts** are shareable URLs rather than a server-side library.
+All **Must** functional requirements in the PRD are implemented, including hash reputation lookup with vendor verdicts (FR-12), domain analysis with RDAP age and hosting context (FR-11), and full-text, faceted search across both indicators and internal security events (FR-25).
 
+What is not built is limited to Should/Could items and some non-functional targets.
+
+Should / Could requirements not implemented:
+- FR-04: TAXII 2.1 feed ingestion (the six feeds use their native APIs)
+- FR-05: feed management UI (feeds are configured in code; status is available via the API)
+- FR-08: configurable indicator TTL policy
+- FR-09: indicator relationship graph
+- FR-22: user-customisable dashboards
+- FR-23: scheduled report generation (reports are generated on demand)
+- FR-29
+
+UI extras not built: notification tray, global search bar, light mode, MITRE ATT&CK overlay, incident containment checklist.
+
+Non-functional gaps:
+- NFR-08: test coverage is not measured (214 automated tests run in CI on every push)
+- NFR-11: only the data services (PostgreSQL, Redis, Elasticsearch) are containerised; the API and frontend run locally
+- No metrics endpoint and no load testing
 ## Future work
 
 - Move data fetching to TanStack Query (removes the remaining effect-based fetches flagged by the React compiler lint rules).
